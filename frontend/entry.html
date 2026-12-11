@@ -51,7 +51,8 @@
       <div id="shift-rows"></div>
 
       <div style="display:flex; gap:10px; margin-top:18px">
-        <button type="submit" class="btn-primary">Save entry</button>
+        <button type="submit" class="btn-primary" id="save-btn">Save entry</button>
+        <button type="button" class="btn-secondary" id="saved-edit-btn" style="display:none">Edit</button>
         <button type="button" class="btn-secondary" id="cancel-edit" style="display:none">Cancel edit</button>
       </div>
       <div class="error-msg" id="error"></div>
@@ -116,6 +117,32 @@
     });
   }
 
+  // Locks the whole form right after a save (showing "Saved" + an explicit
+  // "Edit" button) instead of leaving "Save entry" sitting there active -
+  // a stray second click right after saving was silently creating a
+  // duplicate entry for the day. Also the state loadForEdit lands in, since
+  // that's an already-saved entry too; "Edit" re-opens it for changes.
+  function setEntryLocked(isLocked) {
+    const hasId = !!document.getElementById("entry-id").value;
+    document.getElementById("date").disabled = isLocked;
+    document.getElementById("cashTips").disabled = isLocked;
+    document.getElementById("creditTips").disabled = isLocked;
+    document.querySelectorAll(".shift-row").forEach((row) => {
+      // A guest row's employee select is permanently locked regardless of
+      // this toggle - who it refers to is never editable once picked.
+      row.querySelector(".shift-employee").disabled = isLocked || !!row.dataset.guestBranch;
+      row.querySelector(".shift-hours").disabled = isLocked;
+      row.querySelector(".remove-shift").disabled = isLocked;
+    });
+    document.getElementById("add-shift").disabled = isLocked;
+    document.getElementById("add-shift-caret").disabled = isLocked;
+    const saveBtn = document.getElementById("save-btn");
+    saveBtn.disabled = isLocked;
+    saveBtn.textContent = isLocked ? "Saved" : hasId ? "Save changes" : "Save entry";
+    saveBtn.classList.toggle("btn-saved", isLocked);
+    document.getElementById("saved-edit-btn").style.display = isLocked ? "inline-block" : "none";
+  }
+
   async function loadEmployees() {
     employees = await api("/api/employees");
     if (employees.length === 0) {
@@ -145,6 +172,7 @@
       }
     });
     document.getElementById("cancel-edit").style.display = "inline-block";
+    setEntryLocked(true);
   }
 
   (async () => {
@@ -187,8 +215,17 @@
     window.location.href = "/entry.html";
   });
 
+  document.getElementById("saved-edit-btn").addEventListener("click", async () => {
+    const ok = await confirmDialog("Are you willing to edit the saved entry?");
+    if (!ok) return;
+    document.getElementById("success").textContent = "";
+    setEntryLocked(false);
+  });
+
   document.getElementById("entry-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const saveBtn = document.getElementById("save-btn");
+    if (saveBtn.disabled) return; // already saving (or already saved) - ignore a stray repeat submit
     const errorEl = document.getElementById("error");
     const successEl = document.getElementById("success");
     errorEl.textContent = "";
@@ -214,20 +251,24 @@
       if (!ok) return;
     }
 
+    // Disabled synchronously, before the request - a rapid double-click
+    // was otherwise firing this handler twice before the first request
+    // even finished, each one happily POSTing the same filled-in form and
+    // creating two (or three) duplicate entries for the day.
+    saveBtn.disabled = true;
     try {
       if (id) {
         await api(`/api/entries/${id}`, { method: "PUT", body: JSON.stringify(payload) });
         successEl.textContent = "Entry updated.";
       } else {
-        await api("/api/entries", { method: "POST", body: JSON.stringify(payload) });
+        const result = await api("/api/entries", { method: "POST", body: JSON.stringify(payload) });
+        document.getElementById("entry-id").value = result.id;
         successEl.textContent = "Entry saved.";
-        e.target.reset();
-        document.getElementById("date").value = todayStr();
-        document.getElementById("shift-rows").innerHTML = "";
-        if (employees.length > 0) addShiftRow();
       }
+      setEntryLocked(true);
     } catch (err) {
       errorEl.textContent = err.message;
+      saveBtn.disabled = false; // let them fix the problem and retry
     }
   });
 </script>

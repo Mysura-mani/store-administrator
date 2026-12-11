@@ -269,6 +269,10 @@ button {
 .btn-secondary:hover { background: var(--surface-hover); }
 .btn-danger { background: var(--card); border-color: #fca5a5; color: var(--danger); }
 .btn-danger:hover { background: var(--surface-hover); }
+/* The submit button's locked-after-save state (see entry.html's
+   setEntryLocked) - green like the rest of the app's "good" states
+   (.pay-floor, .success-msg), not just a dimmed-out disabled button. */
+.btn-saved, .btn-saved:disabled { background: var(--success); color: #fff; opacity: 1; cursor: default; }
 
 /* A main action button fused to a small caret button for an alternate
    action (e.g. "+ Add employee" | "v" for "...from another branch") - one
