@@ -331,8 +331,12 @@
   function lockCard(card) {
     card.classList.add("is-locked");
     card.querySelectorAll("input, select").forEach((el) => (el.disabled = true));
-    const actions = card.querySelector(".driver-card-actions");
-    if (actions) actions.remove();
+    const submitBtn = card.querySelector(".driver-card-submit");
+    if (submitBtn) {
+      submitBtn.textContent = "Saved";
+      submitBtn.disabled = true;
+      submitBtn.classList.add("btn-saved");
+    }
   }
 
   function setStatus(el, message, isError) {
@@ -347,13 +351,29 @@
   function setFormLocked(isLocked) {
     document.getElementById("date").disabled = isLocked;
     document.getElementById("driver-count").disabled = isLocked;
-    document.querySelectorAll(".driver-card input, .driver-card select").forEach((el) => (el.disabled = isLocked));
-    document.getElementById("submit-btn").style.display = isLocked ? "none" : "inline-block";
+    document.querySelectorAll(".driver-card input, .driver-card select").forEach((el) => {
+      // A single-driver correction (see loadForSingleDriverEdit) keeps its
+      // driver fixed no matter what - only a bulk day edit lets you
+      // reassign who a card belongs to.
+      if (singleDriverEdit && el.classList.contains("d-driver")) return;
+      el.disabled = isLocked;
+    });
+    const submitBtn = document.getElementById("submit-btn");
+    submitBtn.style.display = "inline-block";
+    submitBtn.disabled = isLocked;
+    submitBtn.textContent = isLocked ? "Saved" : "Submit";
+    submitBtn.classList.toggle("btn-saved", isLocked);
     document.getElementById("edit-btn").style.display = isLocked ? "inline-block" : "none";
   }
 
   async function saveEntry(statusEl) {
     statusEl.textContent = "";
+    const submitBtn = document.getElementById("submit-btn");
+    // Disabled synchronously, before any request - a rapid double-click was
+    // otherwise able to fire this twice before the first save even
+    // finished, each one happily re-submitting the same filled-in form.
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
     if (singleDriverEdit) {
       try {
         await api(`/api/delivery-entries/${singleDriverEdit.entryId}/driver/${singleDriverEdit.driverId}`, {
@@ -361,8 +381,10 @@
           body: JSON.stringify(readDriverCards()[0]),
         });
         setStatus(statusEl, "Saved.", false);
+        setFormLocked(true);
       } catch (err) {
         setStatus(statusEl, err.message, true);
+        submitBtn.disabled = false;
       }
       return;
     }
@@ -384,6 +406,7 @@
       setStatus(statusEl, "Submitted.", false);
     } catch (err) {
       setStatus(statusEl, err.message, true);
+      submitBtn.disabled = false;
     }
   }
 
@@ -521,10 +544,9 @@
     card.querySelector(".d-driver").disabled = true;
     document.getElementById("driver-cards").appendChild(card);
     recalcAllTotals();
-    document.getElementById("edit-btn").style.display = "none";
     document.getElementById("cancel-edit").style.display = "none";
     document.getElementById("back-to-history-btn").style.display = "inline-block";
-    document.getElementById("submit-btn").style.display = "inline-block";
+    setFormLocked(true);
   }
 
   // Looks up whether the selected date already has a (possibly partial)
@@ -607,7 +629,9 @@
     setStatus(document.getElementById("global-status"), "", false);
   });
 
-  document.getElementById("edit-btn").addEventListener("click", () => {
+  document.getElementById("edit-btn").addEventListener("click", async () => {
+    const ok = await confirmDialog("Do you want to edit the existing details or not?");
+    if (!ok) return;
     setFormLocked(false);
     setStatus(document.getElementById("global-status"), "", false);
   });

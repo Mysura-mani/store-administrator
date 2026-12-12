@@ -46,6 +46,7 @@
 <script>
   let mode = "week";
   let anchor = todayStr();
+  let isAdmin = false;
 
   // Sums one zone's count or € value across a set of days — used both for a
   // driver's period-total row and for the grand-total footer.
@@ -84,13 +85,15 @@
             const payClass = d.isSolo ? (d.topUpApplied ? "pay-floor" : "pay-above") : "";
             const cashStr =
               d.cashOrderCount > 0 || d.cashOrderValue > 0 ? `${d.cashOrderCount} / ${formatMoney(d.cashOrderValue)}` : "—";
-            // Only today's payout can be corrected (see requireTodayEntry on
-            // the backend) — and only from the Daily view, never from an
-            // expanded day inside Weekly/Monthly/Quarterly, so Edit never
-            // shows up somewhere it would just 403 anyway.
-            const canEdit = mode === "day" && d.date === todayStr();
-            const editBtn = canEdit
+            // Editing/deleting a past payout is an admin-only action (see
+            // requireAdminForPastEdit on the backend, which already lets an
+            // admin correct any date) — staff don't get either button here,
+            // on any date or view, not just a today/Daily-only allowance.
+            const editBtn = isAdmin
               ? `<button class="btn-secondary btn-small edit-day-btn" data-id="${d.entryId}" data-driver="${row.driverId}">Edit</button>`
+              : "";
+            const deleteBtn = isAdmin
+              ? `<button class="btn-danger btn-small delete-day-btn" data-id="${d.entryId}">Delete</button>`
               : "";
             // In the zone-wise Daily view, "Pay" (base + orders, before tips)
             // gets its own column right after the zone breakdown, and the
@@ -110,7 +113,7 @@
                 <td class="${zoneWise ? "" : payClass}">${formatMoney(d.finalPay)}</td>
                 <td>${cashStr}
                   ${editBtn}
-                  <button class="btn-danger btn-small delete-day-btn" data-id="${d.entryId}">Delete</button>
+                  ${deleteBtn}
                 </td>
               </tr>
             `;
@@ -245,6 +248,7 @@
   (async () => {
     const session = await requireSession();
     if (!session) return;
+    isAdmin = session.role === "admin";
     renderBranchSidebar(session, "/delivery-history.html");
     await load();
   })();
