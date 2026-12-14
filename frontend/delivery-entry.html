@@ -42,7 +42,6 @@
       <div style="display:flex; align-items:center; gap:14px; margin-top:8px">
         <button type="submit" class="btn-primary" id="submit-btn">Submit</button>
         <button type="button" class="btn-secondary" id="edit-btn" style="display:none">Edit</button>
-        <button type="button" class="btn-secondary" id="cancel-edit" style="display:none">Reset</button>
         <button type="button" class="btn-secondary" id="back-to-history-btn" style="display:none">Back to Delivery History</button>
         <span id="global-status"></span>
       </div>
@@ -70,9 +69,9 @@
   // at a time, each with its own Submit button, the next one only appearing
   // once the previous driver is actually saved (see startSequentialEntry).
   // False for a complete day being corrected, which still shows every
-  // driver at once behind the shared Edit/Submit/Reset bar, same as always
+  // driver at once behind the shared Edit/Submit bar, same as always
   // (see loadForEdit) — that distinction is what the driver-count input's
-  // handler and the Reset button below key off.
+  // handler keys off.
   let sequentialMode = false;
 
   function driverOptionsHtml(selectedId) {
@@ -401,7 +400,6 @@
         const result = await api("/api/delivery-entries", { method: "POST", body: JSON.stringify(payload) });
         document.getElementById("entry-id").value = result.id;
       }
-      document.getElementById("cancel-edit").style.display = "inline-block";
       setFormLocked(true);
       setStatus(statusEl, "Submitted.", false);
     } catch (err) {
@@ -420,11 +418,7 @@
     document.getElementById("form-title").textContent = "Log a day's deliveries";
     document.getElementById("driver-count").value = entry ? entry.driverCount || entry.drivers.length || 1 : 1;
     document.getElementById("driver-count").disabled = false;
-    // Once anything is saved for this day, the date can't change out from
-    // under the drivers already recorded against it — only Reset (a fresh
-    // day) clears this.
-    document.getElementById("date").disabled = !!entry;
-    document.getElementById("cancel-edit").style.display = entry ? "inline-block" : "none";
+    document.getElementById("date").disabled = false;
     document.getElementById("submit-btn").style.display = "none";
     document.getElementById("submit-btn").disabled = true;
     document.getElementById("edit-btn").style.display = "none";
@@ -464,8 +458,6 @@
         resultId = result.id;
         document.getElementById("entry-id").value = resultId;
       }
-      document.getElementById("date").disabled = true;
-      document.getElementById("cancel-edit").style.display = "inline-block";
       setStatus(document.getElementById("global-status"), "Driver saved.", false);
       const nextIndex = index + 1;
       if (nextIndex < driverCount) {
@@ -503,15 +495,13 @@
       document.getElementById("driver-cards").appendChild(createDriverCard(i, entry.drivers[i] || {}));
     }
     recalcAllTotals();
-    document.getElementById("cancel-edit").style.display = "inline-block";
     document.getElementById("submit-btn").disabled = false;
     setFormLocked(true);
   }
 
   // Reached only via Delivery History's per-driver "Edit" link. Shows just
-  // that one driver's card, already unlocked, with the driver fixed (this is
-  // a correction, not a reassignment) and no Edit/Reset toggle — Submit is
-  // the only option. Same permission rule as the rest of this form: staff
+  // that one driver's card, with the driver fixed (this is a correction, not
+  // a reassignment). Same permission rule as the rest of this form: staff
   // can freely correct today's entry, admin is required for a past day
   // (see requireAdminForPastEdit on the backend) — surfaced as a normal
   // save error here rather than duplicated as a pre-check.
@@ -544,7 +534,6 @@
     card.querySelector(".d-driver").disabled = true;
     document.getElementById("driver-cards").appendChild(card);
     recalcAllTotals();
-    document.getElementById("cancel-edit").style.display = "none";
     document.getElementById("back-to-history-btn").style.display = "inline-block";
     setFormLocked(true);
   }
@@ -617,17 +606,6 @@
   });
 
   document.getElementById("date").addEventListener("change", (e) => loadForDate(e.target.value));
-
-  // A plain page reload here would just re-trigger loadForDate() for
-  // today's date, which finds and reloads today's entry again if one
-  // already exists — making Reset look like it does nothing. So this
-  // clears the form directly instead, without asking "does today already
-  // have an entry" at all.
-  document.getElementById("cancel-edit").addEventListener("click", () => {
-    document.getElementById("date").value = todayStr();
-    startSequentialEntry(null);
-    setStatus(document.getElementById("global-status"), "", false);
-  });
 
   document.getElementById("edit-btn").addEventListener("click", async () => {
     const ok = await confirmDialog("Do you want to edit the existing details or not?");
